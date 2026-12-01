@@ -4,23 +4,21 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fanqie-radar"
-version = "0.3.0"
-description = "番茄雷达 Fanqie Radar — 番茄小说榜单 + 红果短剧榜 / 扫榜选书工作台 / MCP Server（fanqie novel rank data, hongguo drama rank, webnovel trend analysis, imitation book scoring）。零配置、零第三方运行时依赖（纯标准库，含 urllib 采集器），内置当天公开榜单真实快照装完即用，附极速一键扫榜与一键安装 Agent Skill。"
+version = "0.5.0"
+description = "Novel Radar · 多平台小说新书榜采集与新人黑马追踪看板（番茄/七猫，纯标准库 + SQLite，支持日增量、评分/标签、成名作家过滤）"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
 dependencies = []
-keywords = ["fanqie", "番茄小说", "番茄", "榜单", "扫榜", "网文", "网文写作", "小说", "webnovel", "novel", "rank", "mcp", "mcp-server", "model-context-protocol", "data-analysis", "选书", "仿写", "agent-skill", "claude-code", "codex", "ai-writing", "webnovel-skills", "写作文案"]
+keywords = ["novel", "fanqie", "番茄小说", "新书榜", "新人作者", "日增量", "榜单追踪", "webnovel"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0"]
 
 [project.scripts]
-fanqie-radar = "fanqie_index.mcp_server:main"
 fanqie-radar-web = "fanqie_index.web:main"
 fanqie-radar-scrape = "fanqie_index.scraper:main"
-fanqie-radar-drama = "fanqie_index.drama:main"
-fanqie-radar-skill-install = "fanqie_index.install_skill:main"
+fanqie-radar-enrich = "fanqie_index.enrich:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

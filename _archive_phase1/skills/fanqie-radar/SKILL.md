@@ -1,6 +1,6 @@
 ---
 name: fanqie-radar
-description: 番茄雷达 Fanqie Radar — 番茄小说榜单数据分析：扫榜、题材热度、热词、趋势差分、仿写选书六维评分。零配置（内置当天公开榜单真实快照）、纯标准库、不含小说正文。当用户想看番茄小说/网文榜单什么火、选仿写题材、分析赛道热度时使用。
+description: 番茄雷达 Fanqie Radar — 番茄小说榜单数据分析：扫榜、题材热度、热词、趋势差分、仿写选书六维评分、机会雷达（需求×供给找空白组合）。零配置（内置当天公开榜单真实快照）、纯标准库、不含小说正文。当用户想看番茄小说/网文榜单什么火、选仿写题材、分析赛道热度、或想找「什么词热但还没被写烂」的空白区间时使用。
 ---
 
 # 番茄雷达 Fanqie Radar
@@ -40,6 +40,8 @@ fanqie-radar-web --port 8401 &
 | `/api/trend` | channel, rank, top=30 | 两份快照趋势差分（新上榜/掉榜） |
 | `/api/score` | channel, rank, top=30, serial=true\|false | 六维仿写选书评分 |
 | `/api/hotwords` | channel, rank, top=20 | 书名热词频次 |
+| `/api/gap` | channel, rank, top=36, pairs=12, words=苟道,魔门 | 机会雷达：需求×供给四象限 + 两词组合空白 |
+| `/api/books` | 同上 + combo=a\|b | 同时包含多个元素的书（元素级，书名+简介） |
 
 示例：
 
@@ -55,6 +57,10 @@ curl "http://127.0.0.1:8401/api/books?q=豪门&min_reads=100000"
 - 「帮我选几本适合仿写的书」→ `/api/score`，解读总分与 breakdown（完结度/体量/热度/吸量/套路/金手指）
 - 「XX 这本书怎么样」→ `/api/books?q=XX` 找到 book_id → `/api/book` 看详情
 - 「最近榜单有什么变化」→ `/api/trend`（需 ≥2 份同榜快照）
+- 「苟道 + 魔门 这个组合是不是空白」→ `/api/gap?channel=male&words=苟道,魔门`，
+  读 `focus`（各自 `any_count`/`title_count`）与 `focus_pairs`（`combo_rate` 越低越空）；
+  `any_count=0` 说明该词在本批快照里没有样本，要如实告诉用户「无数据」，不要脑补
+- 「现在什么词热但还没被写烂」→ `/api/gap`，看 `pairs` 里 `zone=gap` 的条目（需求高、组合率低）
 - 「开个看板我自己逛」→ 起 `fanqie-radar-web`，把 `http://127.0.0.1:<port>` 给用户
 
 ## 换上用户真实数据

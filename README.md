@@ -1,286 +1,185 @@
-# 番茄雷达 Fanqie Radar
+# 新书雷达 Novel Radar（Phase 3）
 
-> 番茄小说榜单 · 扫榜选书工作台 · MCP Server · 开源 Agent Skill —— 复制一个「懂网文选书的 AI 编辑」到你的写作工作流
-> 零配置、零第三方运行时依赖，纯 Python 标准库。**开箱自带当天完整真实榜单快照（女频/男频 × 阅读榜/新书榜，730+ 本书）**，内置极速扫榜采集器，克隆即用；一键安装为 Agent Skill（Claude Code / Codex / Cursor / Trae）。
+> 多平台新书榜采集 · 详情/作者补全 · 成名作家过滤 · SQLite 历史库 · 单日/区间日增量看板
+> 纯 Python 标准库（sqlite3 + urllib + http.server），零第三方运行时依赖。
 
-在 Claude Code / Cursor / WorkBuddy / 任意 MCP 客户端里直接问「现在女频什么火」「这本适合仿写吗」「豪门总裁赛道最近什么套路吃香」，它就答。也可以打开自带的可视化看板，像人一样翻封面、扫书名、看在读、收藏候选、追题材热度。
-
-![看板](docs/screenshot.jpg)
-
-**关键词**：番茄小说 · 番茄榜单 · 扫榜 · 网文数据 · 网文选题 · 题材热度 · 仿写选书 · AI 写作 · AI 网文写作 · 网文工具包 · MCP · Model Context Protocol · MCP Server · Agent Skill · Claude Code · Codex · 数据看板 · data analysis · webnovel
+Phase 1：瘦身 + SQLite 历史底座 + 日期/区间增量 + 看板
+Phase 2：番茄详情补全 + 作者主页核验 + 老书在读探测
+Phase 3：平台适配器与**七猫免费小说**接入（含公开评分），多平台统一口径
 
 ---
 
-## 它解决什么
+## 一、已完成能力
 
-网文作者 / AI 写作从业者天天要回答三个问题：**现在什么题材火？哪本书适合仿？为什么？**
-
-市面上番茄榜单爬虫一大堆，但爬完就扔给你一堆书名。真正稀缺的是**选书判断力**——这本能不能仿、仿出来质量天花板在哪。本项目把方寸写作跑过真金白银验证过的**六维仿写选书评分模型**开源出来，并包成 MCP 服务，让你的 AI 助手直接具备这套判断力——不是拍脑袋觉得「这书很火」，而是数据驱动地告诉你「这书为什么值得仿、怎么仿」。
-
-### 差异化（为什么值得装）
-
-| 能力 | 普通榜单爬虫 | 本仓库 |
+| 能力 | 平台 | 状态 |
 |---|---|---|
-| 榜单数据 | ✅ | ✅（自备快照，附示例数据） |
-| 题材热度聚合 | 偶尔 | ✅ |
-| 跨榜强信号（新书即爆款） | ❌ | ✅ |
-| 多日趋势差分 | ❌ | ✅ |
-| **仿写适合度评分** | ❌ | ✅ **六维 + 加成，数据驱动** |
-| 可视化扫榜看板 | ❌ | ✅ |
-| 接入 AI 助手（MCP） | ❌ | ✅ |
-| 上手成本 | 要配数据源 | **零配置，装完即用** |
+| 新书榜采集（男/女频） | 番茄、七猫 | ✅ |
+| 大热榜 / 阅读榜采集 | 番茄（阅读榜）、七猫（大热榜） | ✅ |
+| 详情补全：标签、字数、累计阅读、简介、状态 | 番茄、七猫 | ✅ |
+| **评分** | 七猫（公开 9.x 分） | ✅ |
+| 评分 | 番茄 | ⚠ 网页端不公开，保留字段为空 |
+| 作者主页核验：作品数、徽章、粉丝/创作天数 | 番茄、七猫 | ✅ |
+| 老书在读探测（作者其他作品累计阅读） | 番茄、七猫 | ✅ |
+| 成名作家过滤（签约大神 / 作品数 > N / 万读老书） | 全平台 | ✅ |
+| 单日 / 日期区间查询，精确日增量与跨天日均 | 全平台 | ✅ |
+| 看板：平台切换、日期、区间、筛选、排序、CSV | 全平台 | ✅ |
+| 采集 / 补全进度与停止 | 全平台 | ✅ |
 
-评分模型是核心资产，不是拍脑袋的硬规则——维度权重、阈值都来自实测反馈（详见下方「评分模型」）。
+### 指标口径（重要）
+
+| 平台 | 榜单指标 | 详情补充 | 评分 |
+|---|---|---|---|
+| 番茄 | 在读人数 | 字数、累计阅读、标签、简介 | 无（网页端不公开） |
+| 七猫 | **热度** | 字数、累计阅读、累计人气、标签、简介 | **有（9.x 分）** |
+
+看板会按平台自动切换「在读 / 热度」文案；跨平台对比时请注意指标口径不同。
 
 ---
 
-## 三条红线（开源版铁律）
-
-1. **核心库不内置版权正文。** 包内附的是**公开榜单元数据快照**（书名/作者/在读/分类/封面，采集自番茄小说公开榜单页）；不提供、不内嵌任何小说正文。真实数据可随时用自带采集器刷新，见下方「扫榜采集」。
-2. **不提供「下载整本小说」能力。** MCP 只返回 `book_id` / `url`，让你自己去处理。
-3. **MCP 对外投影不返回 `intro` 简介全文 / `cover` 版权图 URL**（书目只含：book_id、标题、作者、品类、在读、状态、章节数、url）。本地看板**点击书名可看简介**——渲染的是用户本地自有快照，按需单本拉取，不经仓库分发、不进 MCP。
-
----
-
-## 快速开始（零配置）
-
-### 1. 安装
+## 二、快速开始
 
 ```bash
-git clone https://github.com/WindXRan/fanqie-radar.git
 cd fanqie-radar
-pip install .           # 需要 Python >= 3.10，零第三方依赖
+set PYTHONPATH=src          # PowerShell: $env:PYTHONPATH="src"
+python -m fanqie_index.web --data data --port 8401
 ```
 
-不装包也能直接跑：`python -m fanqie_index.mcp_server`。
+浏览器打开 <http://127.0.0.1:8401>，或双击 `启动看板.bat`。
 
-### 2. 直接用（什么都不用配）
-
-**开箱即带当天完整真实快照**（女频/男频 × 阅读榜/新书榜，730+ 本书）——克隆下来就能跑通全部工具和看板：
+### 采集
 
 ```bash
-fanqie-radar            # MCP stdio 服务，直接挂客户端
-fanqie-radar-web        # 可视化看板，浏览器打开 http://127.0.0.1:8401
+# 番茄新书榜（默认）
+python -m fanqie_index.scraper --data data
+
+# 七猫新书榜（男/女频）
+python -m fanqie_index.scraper --platform qimao --data data
+
+# 一次采两个平台
+python -m fanqie_index.scraper --platform all --data data
+
+# 指定记录日期 / 只抓女频 / 七猫大热榜
+python -m fanqie_index.scraper --platform qimao --gender female --rank hot --date 2026-12-01
+
+# 只把旧 JSON 快照导入 SQLite（不联网）
+python -m fanqie_index.scraper --migrate-only --data data
 ```
 
-### 3. 换上你的真实数据
-
-把你的榜单快照放进 `./data/` 目录（或任意目录，设 `FANQIE_INDEX_DATA_DIRS` 指过去）。命名规范见下方「数据格式规范」。
-
-### 3.5. 扫榜采集（内置 · 零依赖 · 1 分钟刷新全站）
-
-内置采集器直接解析番茄小说**公开榜单页**（HTTP 请求 + 页面数据提取，**标准库 urllib，无 Playwright、无浏览器、零第三方依赖**），把数据保存为本地 JSON 快照。全站 4 个榜（女频/男频 × 阅读榜/新书榜，74 个分类）**仅需约 1 分钟**。
-
-**看板一键采集（推荐）**：打开看板 → 点击顶栏「🔍 扫榜」→ 点「开始采集」，进度实时滚动，完成后看板自动刷新——全程无需终端。
-
-**命令行采集**（进阶）：
+### 补全详情与作者
 
 ```bash
-fanqie-radar-scrape                      # 采集全部 4 个榜（约 1 分钟）
-fanqie-radar-scrape --gender female --rank read  # 只采集女频阅读榜
-fanqie-radar-scrape --limit 30 --sleep 1  # 控制每分类上限和间隔（秒）
+# 番茄：前 60 本详情 + 作者核验
+python -m fanqie_index.enrich --data data --max-books 60
+
+# 七猫：含评分、标签、作者作品数
+python -m fanqie_index.enrich --platform qimao --data data --max-books 60
+
+# 两个平台依次补全
+python -m fanqie_index.enrich --platform all --data data --max-books 40
 ```
 
-采集的数据自动保存到 `./data/` 目录。**合规设计**：固定延迟（默认 1s/分类）、User-Agent 轮换、只采集公开榜单元数据、数据存本地不上传。
+看板「🔍 扫榜」弹窗里可选平台、频道、榜单与记录日期；底部「🧩 补全详情 / 作者」同样可选平台，带进度、日志与停止。
 
-### 4. 挂到 MCP 客户端
-
-**Claude Desktop**（`claude_desktop_config.json`）：
-
-```json
-{
-  "mcpServers": {
-    "fanqie-radar": {
-      "command": "fanqie-radar"
-    }
-  }
-}
-```
-
-零配置即可挂载（跑在示例数据上）；要分析自己的数据，加一个 env 指向快照目录：
-
-```json
-"env": { "FANQIE_INDEX_DATA_DIRS": "C:/path/to/your/data" }
-```
-
-**Cursor / 其他**：同样指向 `fanqie-radar` 命令（或 `python -m fanqie_index.mcp_server`）。多目录用 `;` 分隔（Windows）/ `:`（Linux/macOS）。
-
-### 5. Agent Skill（Claude Code / Cursor / Trae 等智能体一键接入）
-
-本仓库自带 Agent Skill（`skills/fanqie-radar/SKILL.md`），让 AI 自动启动服务、调用 API/工具，**同样零配置**。
-
-**一键安装（推荐）**：
-
-方式一 · 生态标准 `npx skills`（复制命令即可，已实测验证）：
-
-```bash
-npx skills add WindXRan/fanqie-radar --skill fanqie-radar --agent claude-code codex --global --yes --copy
-#                                                                    ↑ 可换 cursor / trae / etc，多个用空格分隔
-```
-
-方式二 · 自带 CLI（零依赖、纯标准库）：
-
-```bash
-pip install .                       # 装好自带 fanqie-radar-skill-install 命令
-fanqie-radar-skill-install          # 交互式：选客户端 + 范围，一键装进技能库
-# 常用：
-fanqie-radar-skill-install --agent claude-code --global   # 装到 Claude Code 全局
-fanqie-radar-skill-install --agent all --global           # 装到所有 8 个客户端
-fanqie-radar-skill-install --agent cursor --local         # 仅装到当前项目
-fanqie-radar-skill-install --list                         # 先看仓库内置了哪些
-```
-
-`npx skills` 支持 Claude Code / Cursor / Codex / Trae 等主流客户端（`--agent` 可多选，用空格分隔）；自带 CLI 支持 Claude Code / Cursor / Trae / GitHub Copilot / Cline / Gemini CLI / Codex / OpenCode（`--agent all` 一次全装）。装完**重启客户端**生效。
+> 平台限制：新书榜网页端只返回**当下最新**数据，无法回溯任意历史日。「记录日期」用于给本次采集
+> 打日期标签（默认今天），历史分析依赖每天持续入库。
 
 ---
 
-## 可视化看板（引流门面）
+## 三、成名作家过滤规则
 
-**孟菲斯风格（Memphis Design）暖杏工作台**：珊瑚粉顶栏 × 墨线描边 × 彩色硬阴影 × 波点锯齿 × 胶囊按钮——把冷冰冰的数据做成年轻化的选书工具。**零依赖、纯原生**（无 CDN、无框架、无第三方库），一把 Python 标准库 + 一个 HTML 文件撑起整张门面，也是开源引流的主战场。
+默认阈值可在顶栏「作品≤N本」调整，API 参数 `max_works` / `min_old_reads` 可配置。
 
-```bash
-fanqie-radar-web --data <你的数据目录> --port 8401
-# 浏览器打开 http://127.0.0.1:8401（不传 --data 则自动用包内快照）
-```
-
-看板包含：
-
-- **固定顶栏**：品牌 / 女频·男频 × 阅读榜·新书榜四宫格切换 / 快筛工具条 / 品类快跳条——整条 sticky，下滑不消失，换榜筛选随时可用
-- **书卡流**（主视图，全宽三列）：封面 / 书名 / 作者·品类 / 在读大字（量级分色）/ 徽章（完结·章节数·套路命中）/ 简介前两行；品类分组小节标题 + 骨架屏 + 级联入场
-- **右侧抽屉**（顶栏按钮呼出，Esc/遮罩关闭）：
-  - 📊 题材热度 —— 各品类在读量对比条，一眼看赛道谁在吸量
-  - ⚡ 今日动静 —— 新上榜 / 掉出榜（对比同榜两份快照）
-  - 🔥 热词榜 —— 点词筛同套路书
-  - ★ 候选清单 —— 点 ☆ 收藏（localStorage 持久化），顶栏按钮带数量角标
-- **人类动线**：点书名看完整简介 → 点热词筛同套路书 → 点题材热度条筛品类 → 收藏候选集中对比
-- **完结 / 连载中 一键筛选** + 「≥10万/≥50万」在读门槛，快速筛掉不合适的母本
-- **🔍 一键扫榜**：看板内点按钮即刷新当天榜单，进度实时滚动，采完自动重渲
-- **广告位**：主区横幅 + 抽屉底部各一处，放一份 `web/ads.json` 即可自定义（仓库附示例）
-- 无综合评分刷屏——评分模型在 MCP 工具 `fanqie_imitation_score` 里，看板只做「帮人扫榜」
-
-![简介弹窗](docs/screenshot-modal.jpg)
-
-![抽屉面板](docs/screenshot-drawer.jpg)
-
-![滚动书卡流](docs/screenshot-scrolled.jpg)
-
-切换「女频/男频」「阅读榜/新书榜」即时重渲。`web/` 目录为静态资源，`src/fanqie_index/web.py` 为标准库 server（静态页 + `/api/*` 复用内核）。
-
-## 数据格式规范（接入契约）
-
-文件名：
-
-```
-fanqie_{gender}_{rank}_ranks_{YYYYMMDD}.json
-  gender: female | male
-  rank:   read(阅读榜) | new(新书榜) | peak(巅峰榜) | completed(完结池)
-```
-
-文件内容（两种都兼容）：
-
-```json
-{
-  "date": "20260905",
-  "rank_type": "女频阅读榜",
-  "categories": [
-    {"name": "豪门总裁", "books": [{ "title": "...", "author": "...", "reads": "24.1万",
-      "intro": "（可选）...", "url": "https://fanqienovel.com/page/123", "status": "已完结",
-      "chapters": 158, "bookid": "123" }]}
-  ]
-}
-```
-
-- `reads` 支持 `"24.1万"` / `"1.2亿"` / 整数。
-- `bookid` 缺失时自动从 `url` 的 `/page/{id}` 提取——**全量书目都可被 book_id 寻址**。
-- `intro` 选填：有它评分更准确（套路/金手指命中），没有给中性分。
-- `chapters` 选填：章节数（番茄书籍页公开可获取），用于体量适配评分与看板徽章。
-- 也兼容平铺格式 `{"books": [...], ...}`（每本自带 `category`）。
-
-**可选：章节/状态缓存**（`<数据目录>/meta_cache.json`）——榜单快照通常不含章节/状态，
-本仓库**不抓取**，由你自己的外部工具补全后放到数据目录即可，看板自动合并（mtime 热更新，改完即生效）：
-
-```json
-{ "<book_id>": { "chapters": 158, "status": "已完结" } }
-```
-
-快照缺字段时用缓存补，快照有值不覆盖。没有缓存文件看板照常工作（章节数显示 "—"）。
-
----
-
-## 工具清单
-
-| 工具 | 作用 |
-|---|---|
-| `fanqie_ranks` | 读取最新榜单（频道/榜型/品类过滤） |
-| `fanqie_find` | 跨全部快照按书名/作者查找 → book_id |
-| `fanqie_trend` | 多日趋势差分：新上榜 / 掉榜 / 排名变化 / 在读增长（需 ≥2 份同榜快照） |
-| `fanqie_genre_heat` | 题材热度（按在读总量排序） |
-| **`fanqie_imitation_score`** | **核心**：六维仿写选书评分（另支持男频连载母本评分 `serial=true`） |
-| `fanqie_hotwords` | 书名热词频次 |
-| `fanqie_stats` | 数据概览（快照数 / 书目数 / book_id 覆盖率） |
-
----
-
-## 评分模型（六维 + 加成）
-
-**完结短书（女频主体）六维权重：**
-
-| 维度 | 权重 | 含义 |
+| 命中条件 | 番茄 | 七猫 |
 |---|---|---|
-| 完结度 | 20% | 已完结=100 / 连载中=40（可一次性拆全本） |
-| 体量适配 | 20% | 90–220 章最优；<70 章弧线不足，>450 章强缩写丢尾 |
-| 单本热度 | 15% | 在对数归一后的在读量级（避免头部吃光分数） |
-| 题材吸量 | 15% | 所在类目的吸量指数（在数据驱动聚合的 heat 基础上） |
-| 套路密度 | 15% | 简介命中的套路词数（骨架清晰度代理） |
-| 金手指清晰 | 15% | 命中 1–2 种金手指=满分；0 种=不明；≥3 种=堆叠降分 |
+| 官方徽章/简介含 `大神 / 金番 / 白金 / 殿堂 / 至尊 / 名家 / 超人气` | 作者页 `.mark` | `author_level=888` 或简介关键词 |
+| 历史作品数 `> N`（默认 N=2） | 作者页「全部作品（N）」 | 作者页「作品总数」 |
+| 老书最大累计阅读 `≥ 10000` | 作品列表 → 详情 readCount | 作品列表 → 详情「次阅读」 |
+| 普通签约作者但作品 ≤ N、无万读老书 | 保留 | 保留 |
+| 尚未核验 | 保留（不误杀） | 保留（不误杀） |
 
-**加成项（有则加，无则跳过）：** 持续在榜天数（≤+8，套路耐看）、新书榜命中（+6，近期起量）、跨榜（≥2 榜，+4）、巅峰榜（+8，平台月度精选，女频专属再 +4）。
-
-**男频连载母本评分（`serial=true`）：** 维度换成 连载体量 25% / 在读 25% / 更新活跃 15% / 题材吸量 15% / 套路 10% / 金手指 10%——与女频「短完结」相反，母本追求 450 章+ 连载长书 + 日更活跃。
-
-所有阈值来自实测（如「百万字长书不作仿写源」「≈220–450 章的连载体量最优」；历史字数阈值按 2250 字/章折算为章节数），详见 `src/fanqie_index/scoring.py` 内各函数 docstring 的调研出处。
+「老书」= 作者主页作品列表中排除本次榜单书目后的其余作品；最多探测 `--max-old-probes` 本（默认 5），
+命中阈值即提前停止。详情缓存 3 天、作者缓存 14 天，可调或 `--force` 强制刷新。
 
 ---
 
-## 开发
+## 四、日增量口径
 
-```bash
-pip install -e ".[dev]"
-pytest                      # 21 个测试
-```
+| 场景 | 返回 |
+|---|---|
+| 目标日是库中第一天（无更早快照） | `daily_reads_delta=null`，前端显示「首日基线」 |
+| 与上一份快照相隔 1 天 | `daily_reads_delta = 指标差`，`is_exact_daily=true` |
+| 相隔 D>1 天 | `daily_reads_delta = round(指标差 / D)`，`delta_days=D` |
+| 区间查询（首末日都在区间内） | `reads_delta = 末日 - 首日`，日均按实际天数折算；附 `days_on_rank`、`best_pos` |
+| 区间内只出现 1 天 | 自动取区间前最近快照作为基线计算增量 |
 
-结构：
+---
+
+## 五、HTTP API
+
+所有查询都接受 `platform=fanqie|qimao`（空或 `all` = 全部平台）。
+
+| 端点 | 主要参数 | 作用 |
+|---|---|---|
+| `/api/platforms` | — | 已注册平台、指标名与榜单列表 |
+| `/api/meta` | — | 数据库概览（书目/记录/作者、日期、平台） |
+| `/api/dates` | platform, channel, rank | 已入库日期列表 |
+| `/api/books` | platform, channel, rank, `date` 或 `start_date`+`end_date`, category, q, tag, status, min_reads, exclude_established, max_works, sort, top | 榜单查询（日增量 + 作者状态 + 标签/字数/评分） |
+| `/api/book` | book_id, platform | 单本详情（简介、标签、评分、字数、累计阅读、作者档案、历史） |
+| `/api/heat` | 同 books | 品类热度聚合 |
+| `/api/trend` | platform, channel, rank, date, top | 与上一份快照对比 |
+| `/api/find` | q, limit | 跨平台按书名/作者/简介/标签搜索 |
+| `/api/export` | 同 books | 导出 CSV（UTF-8 BOM，含平台/指标类型） |
+| `/api/scrape` (POST) | platform, gender, rank, date, limit, sleep | 启动采集 |
+| `/api/scrape/status` / `/api/scrape/stop` | — | 进度 / 停止 |
+| `/api/enrich` (POST) | platform, date, channel, rank, max_books, refresh_days, force | 启动补全 |
+| `/api/enrich/status` / `/api/enrich/stop` | — | 进度 / 停止 |
+
+排序 `sort`：`daily_delta`（默认）｜`reads`｜`rating`｜`pos`｜`follow`。
+
+七猫的「阅读榜」对应大热榜（`rank=hot`）；番茄的阅读榜为 `rank=read`。
+
+---
+
+## 六、代码结构
 
 ```
 src/fanqie_index/
-  schema.py      榜单快照：目录探测 / 元数据解析 / 书目归一 / 查找 / 统计
-  scoring.py     六维评分 + 男频连载评分（词表 + 维度函数 + 加权）
-  analysis.py    题材热度 / 跨榜强信号 / 书名热词 / 多日趋势差分
-  mcp_server.py  stdio MCP 服务入口（手写 JSON-RPC，零第三方依赖）
-  sample_data/   包内真实榜单快照（采集日当天公开榜单元数据，零配置兜底 + 开箱即用）
-examples/sample_data/   同款真实快照（仓库副本）
-skills/fanqie-radar/    Agent Skill（智能体一键接入）
-tests/                  pytest 冒烟测试
+  storage.py      SQLite 存储：表结构 / JSON 迁移 / 单日与区间增量 / 作者判定 / 详情与历史
+  analysis.py     品类热度、趋势差分、CSV 导出
+  scraper.py      采集调度：番茄分类抓取 + 适配器平台抓取，多平台写入 SQLite
+  enrich.py       补全调度：平台详情/作者抓取、老书在读探测、缓存与 CLI
+  web.py          本地看板 HTTP 服务（静态页 + JSON + CSV + 采集/补全控制）
+  platforms/
+    base.py       适配器协议、HTTP、数字解析
+    fanqie.py     番茄适配器（包装既有采集/补全）
+    qimao.py      七猫适配器：榜单 API / 详情页 / 作者页
+  sample_data/    内置公开榜单快照（零配置兜底）
+web/              index.html / app.js / style.css（纯原生，无 CDN）
+tests/            storage / enrich / scraper / platforms / web 共 51 项测试
+_archive_phase1/  Phase 1 精简下来的旧模块与旧测试（保留回滚，不参与运行）
 ```
 
-**调试 MCP：** 直接往 stdin 发 newline-delimited JSON-RPC：
-
-```bash
-python -c "
-import subprocess,os,json
-inp=[json.dumps({'jsonrpc':'2.0','id':1,'method':'initialize','params':{}}),
-     json.dumps({'jsonrpc':'2.0','id':2,'method':'tools/list'})]
-p=subprocess.Popen(['python','-m','fanqie_index.mcp_server'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,encoding='utf-8',env=os.environ)
-print(p.communicate('\n'.join(inp)+'\n')[0])
-"
-```
+新增平台：实现 `PlatformAdapter`（`fetch_rank_books` / `fetch_book_detail` / `fetch_author_profile`），
+在 `platforms/__init__.py` 注册即可，采集、补全、看板与 API 自动生效。
 
 ---
 
+## 七、后续路线
+
+- **Phase 4**：每日定时采集 + 自动补全（Windows 计划任务 / 后台调度），任意日期区间都有连续基线。
+- **更多平台**：纵横（SSR 榜单可解析，作者主页有「大神训练营导师」标识）、晋江（反爬/TLS 不稳定，
+  需重试与分页优化）、起点（风控较强，暂不接入）。接入时按同一适配器协议补充。
+
+---
+
+## 八、开发与测试
+
+```bash
+pip install -e ".[dev]"
+python -m pytest        # 51 项：迁移/日增量/区间/过滤/详情/作者/七猫解析/平台调度/Web
+```
+
 ## 免责声明
 
-本项目仅提供数据**读取 / 分析 / 评分**的工具能力。数据由使用者自行负责采集与合规，须遵守相关平台的服务条款与所在地法律法规，**仅供个人学习与研究使用**。本仓库不对使用者采集、持有或使用数据的行为承担任何责任。
-
-## License
-
-MIT © 方寸写作 (FangCun Studio)
+本项目仅提供数据读取、整理与分析能力。数据采集与使用须遵守目标平台的用户协议与所在地法律法规，
+仅供个人学习研究，请勿用于商业转载或批量分发。

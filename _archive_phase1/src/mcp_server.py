@@ -27,6 +27,7 @@ from pathlib import Path
 from . import schema as S
 from . import scoring as SC
 from . import analysis as AN
+from . import opportunity as OP
 from . import drama as DR
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -118,6 +119,18 @@ def t_imitation_score(channel: str = "female", rank: str = "read", top: int = 30
 def t_hotwords(channel: str, rank: str = "read", top: int = 20) -> dict:
     books = _load(channel, rank)
     return {"count": len(books), "items": AN.hotwords(books, top=top)}
+
+
+def t_opportunity(channel: str = "female", rank: str = "read", top_words: int = 30,
+                  top_pairs: int = 12, words: str = "") -> dict:
+    """机会雷达：需求 × 供给的词云 + 两词组合空白（找「热但还没被写烂」的区间）。"""
+    books = _load(channel, rank)
+    focus = [w.strip() for w in str(words or "").replace("，", ",").split(",") if w.strip()][:8]
+    r = OP.opportunity_radar(books, focus=focus,
+                             top_words=max(6, min(int(top_words), 80)),
+                             top_pairs=max(1, min(int(top_pairs), 40)))
+    # 对外只回标题级证据（examples 已是书名，不含简介正文）
+    return r
 
 
 def t_stats() -> dict:
@@ -235,6 +248,21 @@ TOOLS = [
         },
     },
     {
+        "name": "fanqie_opportunity",
+        "description": "【选题】机会雷达：需求×供给。demand=词在榜内出现的广度（按在读加权），saturation=被写进书名的比例（书名=卖点包装位）。返回四象限词云 + 两词组合空白（两词各自都热、却几乎不同框 = 还没被组合的赛道）。words 可指定要验证的词，如 '苟道,魔门'。这是找「什么词热但还没被写烂」，不是热词榜。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "channel": {"type": "string", "enum": ["female", "male", "女频", "男频"],
+                            "default": "female"},
+                "rank": {"type": "string", "enum": ["read", "new"], "default": "read"},
+                "top_words": {"type": "integer", "description": "词云返回词数", "default": 30},
+                "top_pairs": {"type": "integer", "description": "组合返回条数", "default": 12},
+                "words": {"type": "string", "description": "手动验证的词，逗号分隔，如 '苟道,魔门'"},
+            },
+        },
+    },
+    {
         "name": "fanqie_stats",
         "description": "数据概览：快照数量、书目总数、book_id 覆盖率、被探测到的数据目录。",
         "inputSchema": {"type": "object", "properties": {}},
@@ -285,6 +313,10 @@ _DISPATCH = {
                                                            bool(a.get("serial", False))),
     "fanqie_hotwords": lambda a: t_hotwords(a.get("channel", "female"), a.get("rank", "read"),
                                            int(a.get("top", 20))),
+    "fanqie_opportunity": lambda a: t_opportunity(a.get("channel", "female"), a.get("rank", "read"),
+                                                  int(a.get("top_words", 30)),
+                                                  int(a.get("top_pairs", 12)),
+                                                  a.get("words", "")),
     "fanqie_stats": lambda a: t_stats(),
     "hongguo_ranks": lambda a: t_drama_ranks(a.get("board", ""), int(a.get("top", 20))),
     "hongguo_find": lambda a: t_drama_find(a.get("query", ""), int(a.get("limit", 20))),

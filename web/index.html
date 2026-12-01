@@ -3,85 +3,107 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>番茄雷达 Fanqie Radar · 番茄小说榜单扫榜选书工作台（MCP）</title>
-  <meta name="description" content="番茄雷达 Fanqie Radar — 番茄小说榜单数据可视化看板与 MCP 服务：扫榜、题材热度、热词分析、仿写选书评分。零配置、内置示例数据、纯标准库零依赖。" />
-  <meta property="og:title" content="番茄雷达 Fanqie Radar · 番茄小说榜单扫榜选书工作台" />
-  <meta property="og:description" content="番茄小说榜单数据看板 + MCP：扫榜、题材热度、热词、仿写选书。零配置即用。" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🍅%3C/text%3E%3C/svg%3E" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=DM+Mono:wght@400;500&display=swap" />
+  <title>新书雷达 Novel Radar · 小说平台新书榜采集与日增量看板</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E📘%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
-  <!-- 固定顶栏：品牌/切换 + 筛选工具条 + 快跳条，下滑不掉 -->
   <div class="topbar">
     <div class="wrap">
       <header class="top">
         <div class="brand">
-          <div class="logo">📊</div>
+          <div class="logo">📘</div>
           <div>
-            <h1>番茄雷达</h1>
-            <div class="sub">Fanqie Radar · 番茄小说榜单 · 扫榜选书工作台</div>
+            <h1>新书雷达</h1>
+            <div class="sub">Novel Radar · 新书榜 · 成名作家过滤 · 日增量追踪</div>
           </div>
         </div>
         <div class="controls">
-          <span class="date-badge" id="dateBadge">数据日期 —</span>
+          <select id="platformSel" class="sel sel-top" title="选择小说平台">
+            <option value="fanqie">番茄小说</option>
+            <option value="qimao">七猫免费小说</option>
+            <option value="all">全部平台</option>
+          </select>
           <div class="seg" id="segChannel">
             <button data-v="female" class="on">女频</button>
             <button data-v="male">男频</button>
+            <button data-v="all">全部</button>
           </div>
           <div class="seg" id="segRank">
-            <button data-v="read" class="on">阅读榜</button>
-            <button data-v="new">新书榜</button>
+            <button data-v="new" class="on">新书榜</button>
+            <button data-v="read">阅读榜</button>
           </div>
-          <button class="scrape-btn" id="scrapeBtn" title="采集番茄小说公开榜单数据">🔍 扫榜</button>
+          <div class="date-ctrl">
+            <div class="seg seg-sm" id="segDateMode">
+              <button data-v="day" class="on">指定日期</button>
+              <button data-v="range">日期范围</button>
+            </div>
+            <div id="dayPickerWrap" class="date-inputs">
+              <select id="dateQuickSel" class="sel sel-sm" title="选择已入库日期"><option value="">最新日期</option></select>
+              <input type="date" id="dateInput" class="date-input" title="指定单日（如 2026-11-29）" />
+            </div>
+            <div id="rangePickerWrap" class="date-inputs" hidden>
+              <input type="date" id="startDateInput" class="date-input" title="开始日期" />
+              <span class="date-sep">至</span>
+              <input type="date" id="endDateInput" class="date-input" title="结束日期" />
+            </div>
+          </div>
+          <button class="scrape-btn" id="scrapeBtn" title="采集当前平台新书榜">🔍 扫榜</button>
+          <button class="export-btn" id="exportBtn" title="导出当前列表为 CSV">⬇ 导出</button>
           <div class="drawer-btns">
             <button class="dbtn" data-p="heat" title="题材热度">📊</button>
-            <button class="dbtn" data-p="trend" title="今日动静">⚡</button>
-            <button class="dbtn" data-p="hot" title="书名热词">🔥</button>
+            <button class="dbtn" data-p="trend" title="榜单动静">⚡</button>
             <button class="dbtn" data-p="cand" title="我的候选">★<span class="dn" id="candN" hidden></span></button>
           </div>
         </div>
       </header>
 
       <div class="toolbar">
-        <input id="searchBox" class="search" type="text" placeholder="搜书名 / 作者 / 简介…" />
+        <input id="searchBox" class="search" type="text" placeholder="搜书名 / 作者 / 标签 / 简介…" />
         <select id="catSel" class="sel"><option value="">全部品类</option></select>
         <div class="chips" id="chips">
-          <button class="chip" data-f="status" data-v="done">完结</button>
+          <button class="chip on" id="chipExcludeEst" data-f="exclude_est" title="过滤签约大神、历史作品数 > N 本或曾有万读老书的作者">过滤成名作家</button>
+          <label class="inline-opt" title="允许作者历史最大作品数 N（超过则过滤）">
+            作品≤
+            <select id="maxWorksSel" class="sel sel-xs">
+              <option value="1">1本</option>
+              <option value="2" selected>2本</option>
+              <option value="3">3本</option>
+              <option value="5">5本</option>
+            </select>
+          </label>
           <button class="chip" data-f="status" data-v="serial">连载中</button>
-          <button class="chip" data-f="min_reads" data-v="100000">≥10万在读</button>
-          <button class="chip" data-f="min_reads" data-v="500000">≥50万在读</button>
+          <button class="chip" data-f="status" data-v="done">完结</button>
+          <button class="chip" data-f="min_reads" data-v="10000">≥1万在读</button>
+          <button class="chip" data-f="min_reads" data-v="50000">≥5万在读</button>
         </div>
-        <div class="seg" id="segSort" title="按在读=在读数从高到低；官方名次=番茄官方榜单排名（品类内名次）">
-          <button data-v="reads" class="on">按在读</button>
-          <button data-v="pos">官方名次</button>
+        <div class="seg" id="segSort" title="按阅读日增量、当前在读、评分或官方名次排序">
+          <button data-v="daily_delta" class="on">日增量</button>
+          <button data-v="reads">在读</button>
+          <button data-v="rating">评分</button>
+          <button data-v="pos">名次</button>
         </div>
       </div>
+      <div class="status-strip" id="statusStrip"></div>
       <div class="active-bar" id="activeBar" hidden></div>
-
       <div class="cat-nav" id="catNav" hidden></div>
     </div>
   </div>
 
-  <!-- 主区：全宽书卡流 -->
   <div class="wrap">
     <div id="sections"><div class="skeleton">加载中…</div></div>
-    <div class="ad-banner" id="adBox"></div>
     <div class="foot">
-      本地扫榜 · 数据由本地快照提供 · 零第三方运行时依赖
+      新书雷达 · SQLite 历史库追踪 · 仅过滤签约大神 / 历史作品 &gt; N / 万读老书作者
     </div>
   </div>
 
-  <!-- 侧栏抽屉（原侧栏四卡收编于此） -->
+  <!-- 右侧抽屉 -->
   <div class="drawer-mask" id="drawerMask" hidden></div>
   <aside class="drawer" id="drawer" hidden>
     <div class="d-head">
       <div class="d-tabs">
         <button data-p="heat" class="on">📊 热度</button>
         <button data-p="trend">⚡ 动静</button>
-        <button data-p="hot">🔥 热词</button>
         <button data-p="cand">★ 候选</button>
       </div>
       <button id="dClose" aria-label="关闭">×</button>
@@ -92,29 +114,24 @@
         <div class="trend-date" id="trendDate"></div>
         <div id="trendBox"><div class="skeleton">加载中…</div></div>
       </div>
-      <div class="d-panel" id="p-hot" hidden><div class="cloud" id="hotwords"><div class="skeleton">加载中…</div></div></div>
       <div class="d-panel" id="p-cand" hidden><div id="candBox"><div class="empty">还没有收藏，翻到心动的点 ☆</div></div></div>
     </div>
-    <div class="d-ad" id="adDrawer"></div>
   </aside>
 
-  <!-- 扫榜面板 -->
+  <!-- 扫榜弹窗 -->
   <div class="modal-mask" id="scrapeMask" hidden>
     <div class="modal scrape-modal">
       <button class="m-close" id="scrapeClose" aria-label="关闭">×</button>
-      <h2>🔍 一键扫榜</h2>
-      <p class="scrape-desc">从番茄小说公开榜单采集数据，自动保存到本地。</p>
-
-      <!-- 依赖状态 -->
-      <div class="install-section" id="installSection">
-        <div class="install-status" id="installStatus"></div>
-      </div>
+      <h2>🔍 采集新书榜</h2>
+      <p class="scrape-desc">抓取当前平台公开新书榜并落入本地 SQLite 历史库，自动与前日快照计算阅读日增量。</p>
 
       <div class="scrape-opts" id="scrapeOpts">
-        <label>频道 <select id="scrapeGender"><option value="">全部</option><option value="female">女频</option><option value="male">男频</option></select></label>
-        <label>榜单 <select id="scrapeRank"><option value="">全部</option><option value="read">阅读榜</option><option value="new">新书榜</option></select></label>
-        <label>每分类上限 <input type="number" id="scrapeLimit" value="30" min="5" max="50" /></label>
-        <label>间隔(秒) <input type="number" id="scrapeSleep" value="5" min="2" max="20" /></label>
+        <label>平台 <select id="scrapePlatform"><option value="fanqie">番茄小说</option><option value="qimao">七猫免费小说</option><option value="all">全部平台</option></select></label>
+        <label>频道 <select id="scrapeGender"><option value="">男女频全采</option><option value="female">女频</option><option value="male">男频</option></select></label>
+        <label>榜单 <select id="scrapeRank"><option value="new" selected>新书榜</option><option value="read">阅读榜 / 大热榜</option><option value="all">全部榜单</option></select></label>
+        <label>记录日期 <input type="date" id="scrapeDate" /></label>
+        <label>每分类上限 <input type="number" id="scrapeLimit" value="30" min="5" max="100" /></label>
+        <label>间隔(秒) <input type="number" id="scrapeSleep" value="1.5" min="0.5" max="20" step="0.5" /></label>
       </div>
       <div class="scrape-actions">
         <button class="scrape-big-btn" id="scrapeRun">🚀 开始采集</button>
@@ -124,8 +141,23 @@
         <div class="scrape-progress-bar"><div class="scrape-progress-fill" id="scrapeProgressFill"></div><span class="scrape-pct" id="scrapePct"></span></div>
         <div class="scrape-logs" id="scrapeLogs"></div>
       </div>
+
+      <div class="enrich-section">
+        <div class="enrich-title">🧩 补全详情与作者（不重采榜单）</div>
+        <div class="enrich-desc">
+          抓取书籍页的原生标签、字数、累计阅读与作者主页（作品数 / 老书在读 / 官方徽章），让「过滤成名作家」真正生效。
+          七猫可补全评分；番茄网页端不公开「评分」与「追更人数」，有则显示、无则留空，不伪造数据。
+        </div>
+        <div class="scrape-opts enrich-opts">
+          <label>补全上限 <input type="number" id="enrichLimit" value="60" min="5" max="300" /></label>
+          <label>缓存天数 <select id="enrichRefresh"><option value="3" selected>3 天</option><option value="7">7 天</option><option value="14">14 天</option></select></label>
+          <label class="enrich-force-label"><input type="checkbox" id="enrichForce" /> 强制刷新</label>
+        </div>
+        <button class="enrich-run" id="enrichRun">🧩 开始补全详情 / 作者</button>
+      </div>
+
       <div class="scrape-note">
-        数据来自番茄小说公开榜单页面，仅用于个人分析。采集完成后看板自动刷新。
+        提示：新书榜网页端只返回当下最新数据，「记录日期」用于标记本次入库基准日期（默认今天）。
       </div>
     </div>
   </div>
@@ -139,16 +171,16 @@
         <div class="m-headtxt">
           <h3 id="mTitle"></h3>
           <div class="m-meta" id="mMeta"></div>
+          <div class="m-tags" id="mTags"></div>
         </div>
       </div>
       <div class="m-intro" id="mIntro"></div>
+      <div class="m-history" id="mHistory"></div>
       <div class="m-foot" id="mFoot"></div>
     </div>
   </div>
 
-  <!-- 回到顶部 -->
   <button id="toTop" title="回到顶部">↑</button>
-
   <script src="/static/app.js"></script>
 </body>
 </html>
